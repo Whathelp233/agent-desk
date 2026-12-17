@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "spaces": {
+    "desk": ["~/agent-desk"],
+    "plugins": ["~/agent-desk/market"]
+  },
+  "skills": [
+    {"id":"handoff","spaces":["*"],"terms":["交接","接手"],"path":"~/agent-desk/docs/SHARED_WORKFLOW.md"},
+    {"id":"workflow","spaces":["desk"],"terms":["工单","验收","资源锁","显存","重试"],"path":"~/agent-desk/docs/ACCEPTANCE.md"},
+    {"id":"governance","spaces":["desk"],"terms":["技能路由","治理","工作空间隔离","技能索引","交叉熵"],"path":"~/agent-desk/docs/ROUTING.md"},
+    {"id":"plugin","spaces":["plugins"],"terms":["插件指南","待办"],"exclude":["卸载"],"path":"~/agent-desk/market/plugins/desk/skills/desk-guide/SKILL.md"}
+  ],
+  "cases": [
+    {"cwd":"~/agent-desk","query":"技能路由怎么治理","expected":"governance"},
+    {"cwd":"~/agent-desk/desk","query":"工单的验收报告","expected":"workflow"},
+    {"cwd":"~/agent-desk/market","query":"插件指南","expected":"plugin"},
+    {"cwd":"~/agent-desk/market","query":"卸载插件指南","expected":null},
+    {"cwd":"~/agent-desk","query":"插件指南","expected":null},
+    {"cwd":"~/agent-desk/market","query":"技能索引","expected":null},
+    {"cwd":"~","query":"交接","expected":"handoff"},
+    {"cwd":"~","query":"闲聊","expected":null}
+  ]
+}

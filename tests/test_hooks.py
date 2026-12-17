@@ -1,0 +1,82 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+BIN = str(Path(__file__).resolve().parents[1] / 'bin/desk')
+
+
+class HookTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.env = dict(
+            os.environ, DESK_HOME=self.tmp.name + '/state',
+            DESK_NOW='2026-11-25T12:00:00+00:00',
+        )
+
+    def call(self, *args, raw=''):
+        process = subprocess.run(
+            [sys.executable, BIN, *args], input=raw, env=self.env,
+            text=True, capture_output=True,
+        )
+        self.assertEqual(process.returncode, 0, process.stderr)
+        return process.stdout.strip()
+
+    @staticmethod
+    def data(command, tool='Bash'):
+        return json.dumps({'tool_name': tool, 'tool_input': {'command': command}})
+
+    def test_pre_bash(self):
+        self.call('hold', 'add', 'h', '--name', '设备', '--host', '192.0.2.10',
+                  '--reason', '禁止')
+        out = self.call('hook', 'pre-bash', raw=self.data('ssh 192.0.2.10'))
+        self.assertEqual(json.loads(out)['hookSpecificOutput']['permissionDecision'], 'deny')
+        self.assertEqual(self.call('hook', 'pre-bash', raw=self.data('ping 192.0.2.10')), '')
+        self.assertEqual(
+            self.call('hook', 'pre-bash', raw=self.data('ssh 192.0.2.10', 'Read')), ''
+        )
+        self.assertIn('保守拦截', self.call('hook', 'pre-bash', raw='ssh broken {'))
+        self.assertEqual(self.call('hook', 'pre-bash', raw='not json'), '')
+        self.env['DESK_HOME'] = self.tmp.name + '/file'
+        Path(self.env['DESK_HOME']).write_text('x')
+        self.assertIn('数据库不可用', self.call('hook', 'pre-bash', raw=self.data('ssh host')))
+        self.assertEqual(self.call('hook', 'pre-bash', raw=self.data('echo ok')), '')
+
+    def test_nested_commands_and_permitted_hold_add(self):
+        self.call('hold', 'add', 'h', '--name', '设备', '--host', '192.0.2.10',
+                  '--reason', '禁止')
+        commands = [
+            'timeout 10 bash -lc "ssh demo@192.0.2.10 \'ros2 topic list\'"',
+            "bash -c 'desk hold lift no-car'",
+        ]
+        for command in commands:
+            with self.subTest(command=command):
+                result = json.loads(self.call('hook', 'pre-bash', raw=self.data(command)))
+                self.assertEqual(result['hookSpecificOutput']['permissionDecision'], 'deny')
+                if 'hold lift' in command:
+                    self.assertEqual(
+                        result['hookSpecificOutput']['permissionDecisionReason'],
+                        '解除 hold 或直接修改 desk 数据库只能由用户本人在自己的终端做，'
+                        'Claude 会话里不允许。',
+                    )
+        self.assertEqual(self.call(
+            'hook', 'pre-bash', raw=self.data('desk hold add h --name x --host y --reason z')
+        ), '')
+
+    def test_session_start_output(self):
+        raw = json.dumps({'cwd': self.tmp.name})
+        self.assertEqual(self.call('hook', 'session-start', raw=raw), '')
+        ident = self.call('add', '标题', '--project', Path(self.tmp.name).name)
+        self.call('report', ident, 'ready')
+        result = json.loads(self.call('hook', 'session-start', raw=raw))
+        self.assertIn('标题', result['systemMessage'])
+        self.assertEqual(result['hookSpecificOutput']['hookEventName'], 'SessionStart')
+
+    def test_session_start_error_is_logged_without_output(self):
+        self.assertEqual(self.call('hook', 'session-start', raw='{'), '')
+        log = Path(self.env['DESK_HOME']) / 'hook-errors.log'
+        self.assertTrue(log.read_text(encoding='utf-8').strip())

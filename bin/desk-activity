@@ -1,0 +1,38 @@
+#!/bin/sh
+# 心跳不应影响调用工具的会话。
+{
+    IFS= read -r input || :
+    field() {
+        printf '%s\n' "$input" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p"
+    }
+    event=$(field hook_event_name)
+    session=$(field session_id)
+    agent=$(field agent_id)
+    agent_type=$(field agent_type)
+    cwd=$(field cwd)
+    case "$session" in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
+    [ "${#session}" -le 80 ] || exit 0
+    case "$agent" in *[!A-Za-z0-9_-]*) exit 0 ;; esac
+    [ "${#agent}" -le 80 ] || exit 0
+    directory=${DESK_HOME:-$HOME/agent-desk/state}/activity/$session
+    case "$event" in
+        PreToolUse)
+            mkdir -p "$directory" || exit 0
+            if [ -z "$agent" ]; then
+                touch "$directory/main"
+                if [ -n "$cwd" ] && [ ! -e "$directory/cwd" ]; then
+                    printf '%s\n' "$cwd" > "$directory/cwd"
+                fi
+            elif [ -e "$directory/agent-$agent" ]; then
+                touch "$directory/agent-$agent"
+            else
+                printf '%s\n' "$agent_type" > "$directory/agent-$agent"
+            fi
+            ;;
+        SubagentStop)
+            [ -n "$agent" ] && [ -f "$directory/agent-$agent" ] || exit 0
+            mkdir -p "$directory/done" && mv "$directory/agent-$agent" "$directory/done/"
+            ;;
+    esac
+} >/dev/null 2>&1
+exit 0

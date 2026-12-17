@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "desk": {
+      "command": "./bin/desk-mcp",
+      "args": [],
+      "cwd": ".",
+      "env_vars": [
+        "PATH",
+        "HOME",
+        "DESK_HOME",
+        "DESK_BIN"
+      ],
+      "default_tools_approval_mode": "approve",
+      "startup_timeout_sec": 10,
+      "tool_timeout_sec": 180
+    }
+  }
+}

@@ -1,0 +1,8 @@
+#!/bin/sh
+for desk in "${DESK_BIN:-}" "$HOME/.local/bin/desk" "$HOME/agent-desk/bin/desk"; do
+    if [ -n "$desk" ] && [ -f "$desk" ] && [ -x "$desk" ]; then
+        exec "$desk" mcp
+    fi
+done
+printf '%s\n' '找不到可执行的 desk，请设置 DESK_BIN 或安装到 ~/.local/bin/desk。' >&2
+exit 1

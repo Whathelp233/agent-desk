@@ -1,0 +1,9 @@
+{
+  "name": "desk",
+  "version": "0.1.0",
+  "description": "在会话中处理 desk 待办。",
+  "author": {
+    "name": "agent-desk"
+  },
+  "mcpServers": "./codex.mcp.json"
+}
