@@ -8,15 +8,47 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_launch_agent(home, run):
+    # Use a unique label and the disposable HOME, never an existing watch service.
+    label = 'local.agent-desk.smoke.' + uuid.uuid4().hex
+    script = ("import install_watch as installer; "
+              f"installer.LAUNCHD_LABEL={label!r}; installer.main()")
+    def install(*args):
+        return run(sys.executable, '-c',
+                   f"import sys; sys.path.insert(0, {str(ROOT/'tools')!r}); " + script,
+                   '--apply', *args)
+    report = home/'data/routing-audit.json'
+    if report.exists():
+        raise RuntimeError('expected an unused routing audit path')
+    try:
+        install()
+        for _ in range(100):
+            if report.exists():
+                break
+            time.sleep(.1)
+        if not report.is_file() or not json.loads(report.read_text())['ok']:
+            raise RuntimeError('launchd did not produce the expected routing audit')
+        install()
+    finally:
+        install('--uninstall')
+    if (home/'Library/LaunchAgents'/f'{label}.plist').exists():
+        raise RuntimeError('smoke LaunchAgent file left behind')
+    print('launchd: timer loaded, initial audit passed, reinstall and uninstall passed')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--jobs', action='store_true')
+    parser.add_argument('--timer', action='store_true', help='macOS 临时巡查服务实测')
     args = parser.parse_args()
+    if args.timer and sys.platform != 'darwin':
+        parser.error('--timer 仅用于 macOS')
     with tempfile.TemporaryDirectory(prefix='desk-smoke-') as tmp:
         home = Path(tmp).resolve()
         env = {k: v for k, v in os.environ.items() if not k.startswith('DESK_')}
@@ -55,6 +87,8 @@ def main():
         run('desk', 'done', task)
         if sys.platform == 'darwin':
             print(run('desk','gpu','--json'))
+        if args.timer:
+            check_launch_agent(home, run)
         print(f'{sys.platform}: installed, {stats["cases"]} routing cases, '
               f'acceptance, handoff, closure passed. Real background service: {args.jobs}')
 
