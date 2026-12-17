@@ -1,9 +1,9 @@
 """显式的工单依赖、父子关系和验收条件。"""
 import json
 import os
-from pathlib import Path
 import shutil
 
+from .launcher import is_desk
 from .store import event, get_ticket, ticket_info
 
 
@@ -60,7 +60,7 @@ def before_job(db, args):
     # 用当前 Desk 直接包装验收时，该验收只替换同名结果。
     if args.program[1:3] == ['accept', args.id]:
         exe = shutil.which(args.program[0])
-        if exe and Path(exe).resolve() == Path(__file__).resolve().parents[1] / 'bin/desk':
+        if exe and is_desk(exe):
             return
     invalidate(db, args.id)
 

@@ -3,6 +3,7 @@ import fcntl
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -20,8 +21,10 @@ from .store import event, home
 
 
 def runner_command(args, folder):
-    program = [os.environ.get('DESK_ACCEPT_BIN', 'codex-accept'),
-               '--report-dir', str(folder), '--ticket', args.id, '--timeout', str(args.timeout)]
+    executable = os.environ.get('DESK_ACCEPT_BIN') or shutil.which('codex-accept')
+    bundled = Path(__file__).resolve().parents[1] / 'bin/codex-accept'
+    program = [executable] if executable else [sys.executable, str(bundled)]
+    program += ['--report-dir', str(folder), '--ticket', args.id, '--timeout', str(args.timeout)]
     if args.timeout <= 0 or not (args.build or args.test):
         raise ValueError('需要 --build 或 --test，超时秒数须为正整数')
     for kind in ('build', 'test', 'pending'):

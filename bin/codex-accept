@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""Run explicit project checks and save a private report per run."""
+import argparse
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def command(value):
+    argv = shlex.split(value)
+    if not argv or not argv[0]:
+        raise argparse.ArgumentTypeError("empty command")
+    return argv
+
+
+def positive(value):
+    seconds = int(value)
+    if seconds <= 0:
+        raise argparse.ArgumentTypeError("timeout must be positive")
+    return seconds
+
+
+def run(argv, log, timeout):
+    try:
+        with log.open("wb") as out:
+            try:
+                proc = subprocess.Popen(argv, stdout=out, stderr=subprocess.STDOUT,
+                                        stdin=subprocess.DEVNULL, start_new_session=True)
+            except OSError as error:
+                print(error, file=sys.stderr)
+                out.write(str(error).encode())
+                return "error", None
+            try:
+                code = proc.wait(timeout=timeout)
+            except (subprocess.TimeoutExpired, KeyboardInterrupt) as error:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait()
+                return ("timeout" if isinstance(error, subprocess.TimeoutExpired)
+                        else "interrupted"), None
+    except OSError as error:
+        print(error, file=sys.stderr)
+        return "error", None
+    return ("pass" if code == 0 else "fail"), code
+
+
+def has_empty_test_result(log, code):
+    """Recognize no-test and all-skipped summaries without overriding failures."""
+    if code not in (0, 5):
+        return None
+
+    ran_tests = None
+    unittest_skips = None
+    no_tests = False
+    pytest_all_skipped = False
+    failure_summary = False
+    try:
+        with log.open("r", encoding="utf-8", errors="replace") as stream:
+            for line in stream:
+                summary_line = line.strip().strip("=").strip()
+                if re.match(r"\s*Ran\s+0\s+tests?\s+in\b", summary_line):
+                    no_tests = True
+                elif re.match(r"\s*No tests were found!!!\s*$", summary_line, re.IGNORECASE):
+                    no_tests = True
+                elif re.match(r"\s*no tests ran(?:\s+in\b|\s*$)", summary_line, re.IGNORECASE):
+                    no_tests = True
+                elif re.match(r"\s*FAILED\s*\(", line):
+                    failure_summary = True
+
+                ran_match = re.match(r"\s*Ran\s+(\d+)\s+tests?\s+in\b", line)
+                if ran_match:
+                    ran_tests = int(ran_match.group(1))
+                skip_match = re.match(r"\s*OK\s*\(\s*skipped\s*=\s*(\d+)\s*\)", line)
+                if skip_match:
+                    unittest_skips = int(skip_match.group(1))
+
+                # Pytest can wrap this summary in '=' characters and include
+                # warnings/deselected counts. Ignore those counts, but do not
+                # classify a summary containing passed/failed outcomes as empty.
+                prefix, separator, _ = summary_line.partition(" in ")
+                if separator and prefix[:1].isdigit():
+                    # Parse comma-separated counters independently, even on very long logs.
+                    counts = [part.split() for part in prefix.split(",")]
+                    if not all(len(pair) == 2 and pair[0].isdecimal() for pair in counts):
+                        continue
+                    allowed = {"skipped", "deselected", "warning", "warnings"}
+                    if any(name in {"failed", "error", "errors"} for _, name in counts):
+                        failure_summary = True
+                    if (any(name == "skipped" and count.strip("0") for count, name in counts)
+                            and all(name in allowed for _, name in counts)):
+                        pytest_all_skipped = True
+    except OSError:
+        return None
+
+    all_unittest_skipped = (
+        ran_tests is not None and ran_tests > 0 and unittest_skips == ran_tests
+    )
+    # pytest uses exit code 5 for no collected tests. Require an explicit
+    # no-tests summary in that case; an unrelated exit code 5 stays a failure.
+    if failure_summary:
+        return None
+    if code == 5:
+        return "no-tests" if no_tests else None
+    if no_tests:
+        return "no-tests"
+    if all_unittest_skipped or pytest_all_skipped:
+        return "all-skipped"
+    return None
+
+
+def make_report_dir(args, parser):
+    if args.report_dir is not None:
+        folder = args.report_dir.absolute()
+        try:
+            # mkdir is exclusive: a pre-existing directory or file is never
+            # reused, even if the path appeared after argument parsing.
+            folder.mkdir(mode=0o700)
+            folder.chmod(0o700)
+        except FileExistsError:
+            parser.error(f"report directory already exists: {folder}")
+        except OSError as error:
+            parser.error(f"cannot create report directory {folder}: {error}")
+        return folder
+
+    base = Path.home() / ".local/state/codex-accept"
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        return Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=base))
+    except OSError as error:
+        print(f"cannot create report directory: {error}", file=sys.stderr)
+        raise SystemExit(1) from error
+
+
+def run_checks(args, folder):
+    started_monotonic = time.monotonic()
+    report = dict(
+        schema_version=1,
+        ticket=args.ticket,
+        cwd=str(Path.cwd()),
+        started_at=datetime.now().astimezone().isoformat(timespec="seconds"),
+        ended_at=None,
+        wall_seconds=0.0,
+        pending=list(args.pending),
+        checks=[],
+        timeout=args.timeout,
+        status="running",
+    )
+    if not args.test:
+        report["pending"].append("no test command")
+    path = folder / "report.json"
+
+    def save():
+        report["wall_seconds"] = round(time.monotonic() - started_monotonic, 3)
+        tmp = folder / "report.tmp"
+        tmp.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+        tmp.replace(path)
+
+    try:
+        save()
+        blocked = False
+        for stage in ("build", "test"):
+            for argv in getattr(args, stage):
+                log = folder / f"{len(report['checks'])+1}-{stage}.log"
+                start = time.monotonic()
+                status, code = ("skipped", None) if blocked else run(argv, log, args.timeout)
+                empty_result = has_empty_test_result(log, code) if stage == "test" else None
+                if empty_result:
+                    status = "empty"
+                    reason = "all tests skipped" if empty_result == "all-skipped" else "no tests detected"
+                    report["pending"].append(f"{reason} in {log.name}")
+                report["checks"].append(
+                    dict(stage=stage, argv=argv, status=status, exit_code=code,
+                         seconds=round(time.monotonic()-start, 3),
+                         log=log.name if log.exists() else None)
+                )
+                print(stage, status, shlex.join(argv), flush=True)
+                save()
+                if status == "interrupted" or (stage == "build" and status != "pass"):
+                    blocked = True
+
+        failed = any(c["status"] not in ("pass", "empty") for c in report["checks"])
+        report["status"] = "fail" if failed else "partial" if report["pending"] else "pass"
+        report["ended_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        save()
+        print(report["status"], *report["pending"], sep="\n")
+        return 1 if failed else 3 if report["pending"] else 0
+    except KeyboardInterrupt:
+        print("acceptance runner interrupted", file=sys.stderr)
+        report["status"] = "fail"
+        report["ended_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        try:
+            save()
+        except OSError as error:
+            print(f"cannot save final report: {error}", file=sys.stderr)
+        return 1
+    except Exception as error:
+        print(f"acceptance runner error: {error}", file=sys.stderr)
+        report["status"] = "fail"
+        report["ended_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        try:
+            save()
+        except Exception as save_error:
+            print(f"cannot save final report: {save_error}", file=sys.stderr)
+        return 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for key in ("build", "test"):
+        parser.add_argument("--" + key, type=command, action="append", default=[],
+                            help="quoted command, repeatable, no shell expansion")
+    parser.add_argument("--pending", action="append", default=[], help="required check still missing")
+    parser.add_argument("--timeout", type=positive, default=1800, help="seconds per command")
+    parser.add_argument("--report-dir", type=Path, help="new private directory for this report")
+    parser.add_argument("--ticket", help="optional ticket identifier, for example T-XXXX")
+    args = parser.parse_args()
+    if not args.test and not args.build:
+        parser.error("provide --test or --build")
+    if args.ticket == "":
+        parser.error("ticket must not be empty")
+
+    folder = make_report_dir(args, parser)
+    print(folder, flush=True)
+    return run_checks(args, folder)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

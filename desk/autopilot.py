@@ -2,7 +2,6 @@
 import json
 import os
 import re
-import subprocess
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -115,14 +114,8 @@ def make_report(db: Any, value: dict, now: datetime) -> str:
     db.execute("DELETE FROM kv WHERE key='autopilot'")
     message = (f"完成 {len(data['done'])}，受阻 {len(data['blocked'])}，"
                f"自动决定 {len(data['questions'])}，待你回答 {len(data['pending'])}")
-    try:
-        result = subprocess.run([os.environ.get('DESK_NOTIFY_SEND', 'notify-send'),
-                                 'desk 夜间报告', message], capture_output=True, text=True)
-        if result.returncode:
-            event(db, now, None, 'notify-failed',
-                  f'通知退出码 {result.returncode}：{result.stderr.strip()}')
-    except OSError as exc:
-        event(db, now, None, 'notify-failed', str(exc))
+    from .jobs import notify
+    notify(db, now, None, message, title='desk 夜间报告')
     return str(path)
 
 

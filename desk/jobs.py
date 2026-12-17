@@ -14,6 +14,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from . import macos
 from .model import now_time, parse_time, stamp
 from .store import event, home, session_id
 
@@ -28,6 +29,8 @@ def session_env() -> dict[str, str]:
 
 
 def service_state(unit: str) -> str:
+    if unit and unit.startswith('local.agent-desk.job.'):
+        return macos.state(unit)
     try:
         result = subprocess.run(
             [os.environ.get('DESK_SYSTEMCTL', 'systemctl'), '--user', 'show',
@@ -62,14 +65,17 @@ def notify(db: Any, now: Any, ticket_id: str | None, message: str,
         ticket = db.execute('SELECT title FROM tickets WHERE id=?', (ticket_id,)).fetchone()
         title = ticket['title']
     try:
-        result = subprocess.run(
-            [os.environ.get('DESK_NOTIFY_SEND', 'notify-send'), title, message],
-            capture_output=True, text=True, env=session_env(),
-        )
+        if sys.platform == 'darwin' and not os.environ.get('DESK_NOTIFY_SEND'):
+            script = ('on run argv\n display notification (item 2 of argv) '
+                      'with title (item 1 of argv)\nend run')
+            command = ['/usr/bin/osascript', '-e', script, '--', title, message]
+        else:
+            command = [os.environ.get('DESK_NOTIFY_SEND', 'notify-send'), title, message]
+        result = subprocess.run(command, capture_output=True, text=True, env=session_env(), timeout=5)
         if result.returncode:
             event(db, now, ticket_id, 'notify-failed',
                   f'通知退出码 {result.returncode}：{result.stderr.strip()}')
-    except OSError as exc:
+    except (OSError, subprocess.TimeoutExpired) as exc:
         event(db, now, ticket_id, 'notify-failed', str(exc))
 
 
@@ -93,16 +99,21 @@ def sync_jobs(db: Any, now: Any) -> int:
                 event(db, now, job['ticket_id'], 'job-found',
                       f"任务 {job['id']} 之前误判为丢失，服务仍在运行")
         elif state == 'inactive' and not job['ended_at']:
-            changed = db.execute(
-                'UPDATE jobs SET ended_at=?,exit_code=NULL WHERE id=? AND ended_at IS NULL',
-                (stamp(now), job['id']),
-            )
-            if changed.rowcount:
-                event(db, now, job['ticket_id'], 'job-lost',
-                      f"单元已不存在，结果未写回，日志 {job['log_dir']}")
-                notify(db, now, job['ticket_id'], f"后台任务异常结束（进程不在了），日志 {job['log_dir']}")
-                lost += 1
+            lost += mark_lost(db, now, job)
     return lost
+
+
+def mark_lost(db, now, job):
+    changed = db.execute(
+        'UPDATE jobs SET ended_at=?,exit_code=NULL WHERE id=? AND ended_at IS NULL',
+        (stamp(now), job['id']),
+    )
+    if changed.rowcount:
+        event(db, now, job['ticket_id'], 'job-lost',
+              f"单元已不存在，结果未写回，日志 {job['log_dir']}")
+        notify(db, now, job['ticket_id'], f"后台任务异常结束（进程不在了），日志 {job['log_dir']}")
+        return 1
+    return 0
 
 
 def job_status(job: Any) -> str:
@@ -121,6 +132,9 @@ def job_line(job: Any, now: Any) -> str:
 
 
 def start_job(db: Any, args: Any, ticket: Any, now: Any) -> int:
+    use_launchd = macos.enabled()
+    if use_launchd and args.mem is not None:
+        raise ValueError('macOS 不支持 systemd 的 --mem 硬限制，任务未启动')
     if args.lock:
         lock_poll_seconds()
         for spec in args.lock:
@@ -132,30 +146,33 @@ def start_job(db: Any, args: Any, ticket: Any, now: Any) -> int:
         (ticket['id'], name, stamp(now), args.stall_min, json.dumps(args.lock), args.notify),
     )
     job_id = cur.lastrowid
-    unit = f"desk-{ticket['id'].lower()}-{job_id}-{name}"
+    unit = macos.label() if use_launchd else f"desk-{ticket['id'].lower()}-{job_id}-{name}"
     log_dir = Path(os.environ.get('DESK_LOG_ROOT', str(Path.home() / '.local/state/agent-desk/logs')))
     log_dir = log_dir / ticket['project'] / ticket['id'] / f'{job_id}-{name}'
     log_dir = log_dir.resolve()
     log_dir.mkdir(parents=True, exist_ok=True)
     db.execute('UPDATE jobs SET unit=?,log_dir=? WHERE id=?', (unit, str(log_dir), job_id))
     event(db, now, ticket['id'], 'run', f'{unit} {shlex.join(args.program)}')
-    db.commit()
     workdir = ticket['dir'] if os.path.isdir(ticket['dir']) else str(log_dir)
+    worker = [sys.executable, str(Path(__file__).resolve().parent.parent / 'bin/desk'),
+              'job-exec', str(job_id)]
+    if args.gpu_free_mib is not None:
+        worker += ['--gpu-free-mib', str(args.gpu_free_mib), '--gpu-wait', str(args.gpu_wait)]
+    worker += ['--', *args.program]
+    if use_launchd:
+        return macos.start(db, job_id, unit, worker, workdir, log_dir, args.no_wait)
+    db.commit()
     command = [os.environ.get('DESK_SYSTEMD_RUN', 'systemd-run'), '--user', '--unit', unit,
                '--collect']
     if not args.no_wait:
         command.append('--wait')
-    command += ['-p', f'MemoryMax={args.mem}', f'--working-directory={workdir}',
+    command += ['-p', f"MemoryMax={args.mem or '3G'}", f'--working-directory={workdir}',
                 '-E', f'DESK_SESSION_ID={session_id()}',
                 '-E', f'DESK_HOME={home().resolve()}', '-E', f"PATH={os.environ.get('PATH', '')}"]
     for key in ('DBUS_SESSION_BUS_ADDRESS', 'DISPLAY', 'WAYLAND_DISPLAY', 'DESK_LOCK_POLL_S'):
         if key in os.environ:
             command += ['-E', f'{key}={os.environ[key]}']
-    command += ['--', sys.executable, str(Path(__file__).resolve().parent.parent / 'bin/desk'),
-                'job-exec', str(job_id)]
-    if args.gpu_free_mib is not None:
-        command += ['--gpu-free-mib', str(args.gpu_free_mib), '--gpu-wait', str(args.gpu_wait)]
-    command += ['--', *args.program]
+    command += ['--', *worker]
     launch_failed = False
     try:
         result = subprocess.run(command)

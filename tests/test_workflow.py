@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -49,7 +50,7 @@ class WorkflowTest(unittest.TestCase):
         runner.chmod(0o700)
         self.env = dict(os.environ, DESK_HOME=str(self.root/'state'), DESK_LOCK_POLL_S='0.02',
                         DESK_ACCEPT_BIN=str(runner), DESK_SYSTEMD_RUN='/nonexistent',
-                        DESK_LOG_ROOT=str(self.root/'logs'), DESK_NOTIFY_SEND='/bin/true')
+                        DESK_LOG_ROOT=str(self.root/'logs'), DESK_NOTIFY_SEND=shutil.which('true'))
         self.env.pop('DESK_JOB_ID', None)
         self.parent = self.desk('add', '主单')
 
@@ -123,11 +124,11 @@ class WorkflowTest(unittest.TestCase):
         t = self.parent
         self.desk('accept', t, '--test', 'ok')
         self.desk('report', t, 'ready')
-        self.env['DESK_SYSTEMD_RUN'] = '/bin/true'
+        self.env['DESK_SYSTEMD_RUN'] = shutil.which('true')
         self.desk('run', t, '--no-wait', '--', 'build')
         for cmd in [('report', t, 'ready'), ('done', t), ('accept', t, '--test', 'ok')]:
             self.assertIn('后台工作', self.desk(*cmd, code=3))
-        self.desk('job-exec', '1', '--', '/bin/true')
+        self.desk('job-exec', '1', '--', shutil.which('true'))
         self.assertIn('missing', self.desk('done', t, code=3))
         self.desk('accept', t, '--test', 'ok')
         self.desk('done', t)
@@ -136,7 +137,7 @@ class WorkflowTest(unittest.TestCase):
         t = self.parent
         self.desk('claim', t)
         self.desk('accept', t, '--name', 'first', '--test', 'ok')
-        self.env['DESK_SYSTEMD_RUN'] = '/bin/true'
+        self.env['DESK_SYSTEMD_RUN'] = shutil.which('true')
         cmd = [BIN, 'accept', t, '--name', 'second', '--test', 'ok']
         self.desk('run', t, '--no-wait', '--', *cmd)
         self.desk('handoff', t, '--note', '运行中', code=3)

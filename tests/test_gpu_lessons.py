@@ -2,6 +2,7 @@
 from io import StringIO
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -22,7 +23,7 @@ class Operations(unittest.TestCase):
                         DESK_ACCEPT_BIN=str(self.root / 'runner'),
                         PATH=f"{self.root}:{os.environ['PATH']}",
                         DESK_SYSTEMD_RUN=str(self.root / 'systemd-run'),
-                        DESK_LOG_ROOT=str(self.root / 'logs'), DESK_NOTIFY_SEND='/bin/true')
+                        DESK_LOG_ROOT=str(self.root / 'logs'), DESK_NOTIFY_SEND=shutil.which('true'))
         self.env.pop('DESK_JOB_ID', None)
         self.script('runner', RUNNER)
         self.script('nvidia-smi', "print('0, 1024, 4096')")
