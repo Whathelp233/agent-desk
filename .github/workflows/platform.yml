@@ -21,7 +21,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python3 -m unittest discover -s tests -v
       - name: Smoke test in a clean home
         run: |
           if [[ "$RUNNER_OS" == macOS ]] && launchctl print "gui/$(id -u)" >/dev/null 2>&1; then
@@ -29,3 +28,6 @@ jobs:
           else
             python3 tools/platform_smoke.py
           fi
+      - name: Regression suite
+        if: success() || failure()
+        run: python3 -m unittest discover -s tests -v

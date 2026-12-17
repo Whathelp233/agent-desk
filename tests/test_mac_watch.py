@@ -21,7 +21,7 @@ class MacWatchInstallerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
+        self.root = Path(self.tmp.name).resolve()
         self.home = self.root / 'home with spaces'
         self.launchctl = self.root / 'fake launchctl'
         self.calls = self.root / 'launchctl calls.jsonl'
@@ -159,6 +159,30 @@ with open(os.environ['SYSTEMCTL_CALLS'], 'a') as stream:
         self.assertEqual(calls.read_text().splitlines(), [
             '--user daemon-reload',
             '--user enable --now desk-watch.timer',
+        ])
+
+    def test_systemd_uninstall_preserves_changed_file_and_reloads_after_removal(self):
+        fake = self.root / 'fake systemctl'
+        calls = self.root / 'systemctl calls'
+        self._script(fake, '''import os, sys
+with open(os.environ['SYSTEMCTL_CALLS'], 'a') as stream:
+    stream.write(' '.join(sys.argv[1:]) + '\\n')
+''')
+        env = self._env(DESK_SYSTEMCTL=str(fake), SYSTEMCTL_CALLS=str(calls))
+        self._run('--apply', platform='linux', env=env)
+        directory = self.home / '.config/systemd/user'
+        service = directory / 'desk-watch.service'
+        timer = directory / 'desk-watch.timer'
+        timer.write_text('# manually changed configuration\n', encoding='utf-8')
+        calls.unlink()
+
+        output = self._run('--uninstall', '--apply', platform='linux', env=env)
+        self.assertFalse(service.exists())
+        self.assertEqual(timer.read_text(encoding='utf-8'), '# manually changed configuration\n')
+        self.assertIn('保留（内容与本工具生成版本不符', output)
+        self.assertEqual(calls.read_text().splitlines(), [
+            '--user disable --now desk-watch.timer',
+            '--user daemon-reload',
         ])
 
 

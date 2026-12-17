@@ -30,6 +30,8 @@ def main():
             p = subprocess.run(command, cwd=home, env=env, timeout=60, text=True,
                                capture_output=True)
             if p.returncode != expected:
+                for log in (home/'logs').rglob('*.log'):
+                    print(log.name, log.read_text(errors='replace')[-1500:], file=sys.stderr)
                 raise RuntimeError(f'{command} returned {p.returncode}: {p.stdout} {p.stderr}')
             return p.stdout.strip()
 

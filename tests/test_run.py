@@ -65,7 +65,7 @@ if '--wait' in args:
         args = json.loads((self.root / 'args').read_text())
         self.assertIn('MemoryMax=4G', args)
         self.assertIn('DESK_SESSION_ID=isolated-runner', args)
-        self.assertIn('DESK_HOME=' + str(self.root / 'state'), args)
+        self.assertIn('DESK_HOME=' + str((self.root / 'state').resolve()), args)
         self.assertFalse((self.root / 'notification').exists())
         self.assertNotIn('恢复前先查', self.desk('show', self.ident))
         self.assertIn('成功', self.desk('jobs', self.ident))

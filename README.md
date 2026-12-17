@@ -2,7 +2,7 @@
 
 面向 Codex 和 Claude Code 的本地工单与协作工具，支持会话交接、依赖管理、后台任务、技能路由与验收记录。
 
-运行核心测试用 `python3 -m unittest discover -s tests -v`。后台任务需要用户级 systemd，指定显存门槛时需要 nvidia-smi。验收命令依赖外部 codex-accept，可用 DESK_ACCEPT_BIN 指向兼容程序。
+[macOS 与 Linux 安装指南](docs/PLATFORMS.md)涵盖安装、定时巡查和真实后台任务验证。需要 Git 和 Python 3.12 或更高版本。先在仓库根目录执行 `python3 tools/install.py` 预览，确认路径后执行 `python3 tools/install.py --apply`。验收依次选择 DESK_ACCEPT_BIN、PATH 中的 codex-accept 和仓库内置版本。
 
 [双客户端共享流程](docs/SHARED_WORKFLOW.md)适用于使用同一个 Desk 数据目录的 Codex 与 Claude Code。已认领工单的执行、验收、报告、释放和结束操作会核对会话。认领过期后，可由其他会话重新认领。交接时保留验收记录，等待接手方重新认领。后台任务或验收未结束时不能转移认领。未认领的旧工单仍兼容原有命令。此机制用于协作，无法阻止直接运行 shell 命令、使用相同标识或另建同内容工单。
 
@@ -32,19 +32,17 @@ Claude Code hook 配置示例（将路径换成本仓库的绝对路径，自行
 {"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"/path/to/agent-desk/bin/desk hook session-start"}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"/path/to/agent-desk/bin/desk hook pre-bash"}]}]}}
 ```
 
-后台任务通过用户级 systemd 单元运行，默认内存上限为 3G：
+macOS 通过 launchd 托管后台任务。Linux 使用用户级 systemd，默认内存上限为 3G。
 
 ```sh
-bin/desk run T-0001 --name build --mem 3G -- make test
+bin/desk run T-0001 --name build -- make test
 bin/desk run T-0001 --no-wait -- python3 long_task.py
 bin/desk jobs T-0001
 ```
 
 默认等待任务结束；`--no-wait` 立即返回单元名和日志目录。日志默认保存在
 `~/.local/state/agent-desk/logs/<项目>/<工单>/`，可用 `DESK_LOG_ROOT` 更改。
-任务结束后会写回退出码并调用 `notify-send`；`list`、`show`、`brief` 和
-会话启动 hook 会对账 systemd 单元。可通过 `DESK_SYSTEMD_RUN`、
-`DESK_SYSTEMCTL` 和 `DESK_NOTIFY_SEND` 指定对应程序。
+任务结束后写回退出码，失败或显式使用 --notify 时触发通知。list、show、brief 和会话启动 hook 会检查后台服务状态。可通过 DESK_LAUNCHCTL、DESK_SYSTEMD_RUN、DESK_SYSTEMCTL 和 DESK_NOTIFY_SEND 指定对应程序。
 
 Memory 维护命令：
 

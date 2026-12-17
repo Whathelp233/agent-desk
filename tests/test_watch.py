@@ -285,7 +285,7 @@ class InstallerTest(unittest.TestCase):
             subprocess.run(command + ['--apply'], env=env, check=True, capture_output=True)
             service = directory / 'desk-watch.service'
             timer = directory / 'desk-watch.timer'
-            self.assertIn('ExecStart=' + str(root / 'desk') + ' watch', service.read_text())
+            self.assertIn('ExecStart=' + str((root / 'desk').resolve()) + ' watch', service.read_text())
             self.assertIn('DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus', service.read_text())
             self.assertIn('OnUnitActiveSec=5min', timer.read_text())
             self.assertIn('Persistent=true', timer.read_text())

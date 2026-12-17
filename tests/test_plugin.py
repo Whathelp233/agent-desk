@@ -96,7 +96,7 @@ class PluginTest(unittest.TestCase):
             data = json.loads(hooks.read_text())
             self.assertEqual(data['hooks']['PreToolUse'][0], original['hooks']['PreToolUse'][0])
             self.assertEqual(data['hooks']['PreToolUse'][1]['hooks'][0]['command'],
-                             f"'{home / 'desk with space'}' hook pre-bash")
+                             f"'{(home / 'desk with space').resolve()}' hook pre-bash")
             self.assertEqual(len(data['hooks']['SessionStart']), 1)
             backups = list(hooks.parent.glob('hooks.json.bak-*'))
             self.assertEqual(len(backups), 1)
