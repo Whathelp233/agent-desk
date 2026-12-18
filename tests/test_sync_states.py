@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 import os
 import sqlite3
@@ -32,13 +33,13 @@ class SyncStateTest(test_run.RunTest):
                 self.assertIsNone(self.query('select ended_at from jobs order by id desc')[0][0])
                 self.assertIn(('job-found',), self.query('select kind from events'))
                 # Finish this job so the next subtest has only one running job.
-                with sqlite3.connect(self.root / 'state/desk.db') as db:
+                with closing(sqlite3.connect(self.root / 'state/desk.db')) as db, db:
                     db.execute('update jobs set ended_at=?, exit_code=0 where ended_at is null',
                                ('2026-11-25T12:00:00+00:00',))
 
     def test_recovery_cutoff(self):
         self.desk('run', self.ident, '--no-wait', '--', 'true')
-        with sqlite3.connect(self.root / 'state/desk.db') as db:
+        with closing(sqlite3.connect(self.root / 'state/desk.db')) as db, db:
             db.execute('update jobs set ended_at=?', ('2026-11-24T11:59:59+00:00',))
         self.desk('watch')
         self.assertIsNotNone(self.query('select ended_at from jobs')[0][0])

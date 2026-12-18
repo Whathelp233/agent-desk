@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 import os
 import sqlite3
@@ -5,7 +6,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -44,11 +44,11 @@ class AutopilotTest(unittest.TestCase):
             {'session_id': 's', 'cwd': str(self.root), **extra}))
 
     def sql(self, query):
-        with sqlite3.connect(self.root / 'state/desk.db') as db:
+        with closing(sqlite3.connect(self.root / 'state/desk.db')) as db, db:
             return db.execute(query).fetchall()
 
     def test_migration_and_manual_off_report(self):
-        with sqlite3.connect(self.root / 'state/desk.db') as db:
+        with closing(sqlite3.connect(self.root / 'state/desk.db')) as db, db:
             db.execute('ALTER TABLE questions RENAME TO old_questions')
             db.execute('CREATE TABLE questions(id INTEGER PRIMARY KEY, ticket_id TEXT NOT NULL, '
                        'text TEXT NOT NULL, rec TEXT NOT NULL, options_json TEXT NOT NULL, '
@@ -106,7 +106,7 @@ class AutopilotTest(unittest.TestCase):
         self.desk('autopilot', 'on')
         self.desk('claim', self.ident, '--session', 'default')
         self.assertIn(self.ident, json.loads(self.hook())['reason'])
-        with sqlite3.connect(self.root / 'state/desk.db') as db:
+        with closing(sqlite3.connect(self.root / 'state/desk.db')) as db, db:
             db.execute('insert into jobs(ticket_id,name,started_at) values(?,?,?)',
                        (self.ident, 'task', self.env['DESK_NOW']))
         self.assertEqual(self.hook(), '')
@@ -141,12 +141,13 @@ class AutopilotTest(unittest.TestCase):
             f"select report_state from tickets where id='{tickets[2]}'"))
 
     def test_until(self):
+        # Keep the reference instant and the local clock in the same timezone.
         now = datetime(2026, 1, 2, 12, 0).astimezone()
-        with mock.patch.dict(os.environ, {'TZ': 'UTC'}):
-            self.assertEqual(until_time('11:30', now).day, 3)
-            self.assertEqual(until_time('13:30', now).day, 2)
-            self.assertEqual(until_time(None, now).hour, 8)
-            self.assertEqual(until_time('2026-01-04T10:00:00+00:00', now).day, 4)
+        self.assertEqual(until_time('11:30', now), datetime(2026, 1, 3, 11, 30).astimezone())
+        self.assertEqual(until_time('13:30', now), datetime(2026, 1, 2, 13, 30).astimezone())
+        self.assertEqual(until_time(None, now), datetime(2026, 1, 3, 8).astimezone())
+        self.assertEqual(until_time('2026-01-04T10:00:00+00:00', now),
+                         datetime(2026, 1, 4, 10, tzinfo=timezone.utc))
 
     def test_ask_confirm_reanswer_and_status(self):
         self.assertEqual(self.desk('ask', self.ident, '先做什么', '--rec', '检查'), '')
@@ -196,11 +197,11 @@ class AutopilotTest(unittest.TestCase):
         self.desk('autopilot', 'on', '--max-continues', '1')
         self.desk('ask', self.ident, '问题', '--rec', '好')
         self.desk('claim', self.ident, '--session', 's')
-        with sqlite3.connect(self.root / 'state/desk.db') as db:
+        with closing(sqlite3.connect(self.root / 'state/desk.db')) as db, db:
             db.execute("insert into jobs(ticket_id,name,started_at) values(?,?,?)",
                        (self.ident, 'task', self.env['DESK_NOW']))
         self.assertEqual(self.hook(), '')
-        with sqlite3.connect(self.root / 'state/desk.db') as db:
+        with closing(sqlite3.connect(self.root / 'state/desk.db')) as db, db:
             db.execute("update jobs set ended_at='2026-11-25T12:00:00+00:00'")
         self.assertIn('block', self.hook())
         self.assertEqual(self.hook(), '')

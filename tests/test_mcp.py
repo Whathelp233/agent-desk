@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 import os
 import select
@@ -70,7 +71,7 @@ class McpTest(unittest.TestCase):
                             options=['否']))
 
     def db(self, sql, args=()):
-        with sqlite3.connect(self.env['DESK_HOME'] + '/desk.db') as db:
+        with closing(sqlite3.connect(self.env['DESK_HOME'] + '/desk.db')) as db, db:
             return db.execute(sql, args).fetchall()
 
     def test_protocol_and_tools(self):
@@ -151,7 +152,7 @@ class McpTest(unittest.TestCase):
         self.text(self.call('desk_done', id=ident, note='完成'))
         other = self.add('放弃', '乙')
         self.text(self.call('desk_drop', id=other, reason='不再需要'))
-        with sqlite3.connect(self.env['DESK_HOME'] + '/desk.db') as db:
+        with closing(sqlite3.connect(self.env['DESK_HOME'] + '/desk.db')) as db, db:
             db.execute('update tickets set ended_at=? where id=?',
                        ('2026-11-26T12:00:00+00:00', other))
         self.add('未结束', '甲')

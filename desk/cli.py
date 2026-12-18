@@ -1,4 +1,5 @@
 """desk 命令行。"""
+from contextlib import closing
 import argparse
 import json
 import os
@@ -818,7 +819,7 @@ def main() -> None:
             if not args.program:
                 raise DeskError('需要指定命令', 2)
             if 'DESK_JOB_ID' in os.environ:
-                with connect() as db:
+                with closing(connect()) as db, db:
                     code = execute_step(db, args.lock, args.program)
             else:
                 code = execute_step(None, args.lock, args.program)
@@ -843,7 +844,7 @@ def main() -> None:
             return
         if args.command == 'watch' and not (home() / 'desk.db').exists():
             return
-        with connect() as db:
+        with closing(connect()) as db, db:
             now = now_time()
             if args.command in ('accept', 'checks'):
                 from .acceptance import accept, checks

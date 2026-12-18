@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: ${{ runner.os == 'macOS' && '3.13' || '3.12' }}
       - name: Smoke test in a clean home
         run: |
           if [[ "$RUNNER_OS" == macOS ]] && launchctl print "gui/$(id -u)" >/dev/null 2>&1; then
@@ -28,6 +28,13 @@ jobs:
           else
             python3 tools/platform_smoke.py
           fi
+      - name: Check local scheduling outside UTC
+        env:
+          TZ: Asia/Singapore
+          PYTHONPATH: tests
+        run: python3 -m unittest test_autopilot.AutopilotTest.test_until -v
       - name: Regression suite
         if: success() || failure()
-        run: python3 -m unittest discover -s tests -v
+        run: |
+          ulimit -Sn 256
+          python3 -m unittest discover -s tests -v

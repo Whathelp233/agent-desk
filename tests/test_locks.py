@@ -1,3 +1,4 @@
+from contextlib import closing
 import fcntl
 import json
 import os
@@ -72,7 +73,7 @@ class LockTest(RunTest):
         second, release2, p2 = self.launch('container')
         self.wait_for(lambda: self.waiting(second) == 'container')
         import sqlite3
-        with sqlite3.connect(self.root / 'state/desk.db') as db:
+        with closing(sqlite3.connect(self.root / 'state/desk.db')) as db, db:
             db.execute("update events set ts='2026-11-25T12:59:00+00:00' "
                        "where kind='lock-acquired' and text=?", (str(first),))
         self.env['DESK_NOW'] = '2026-11-25T13:00:00+00:00'
@@ -136,7 +137,7 @@ class LockTest(RunTest):
 
     def test_migration_and_brief(self):
         import sqlite3
-        with sqlite3.connect(self.root / 'state/desk.db') as db:
+        with closing(sqlite3.connect(self.root / 'state/desk.db')) as db, db:
             for column in ('locks', 'waiting_lock', 'notify_success'):
                 db.execute(f'alter table jobs drop column {column}')
         self.desk('run', self.ident, '--', 'true')
@@ -523,7 +524,7 @@ class LockTest(RunTest):
         self.desk('run', self.ident, '--lock', 'sim', '--no-wait', '--', 'true')
         job = self.query('select max(id) from jobs')[0][0]
         # 模拟刚写入 waiting_lock、尚未进行下一轮尝试的任务。
-        with sqlite3.connect(self.root / 'state/desk.db') as db:
+        with closing(sqlite3.connect(self.root / 'state/desk.db')) as db, db:
             db.execute("update jobs set waiting_lock='sim' where id=?", (job,))
         state = json.loads(self.desk('status', '--json'))
         self.assertEqual(state['queued'], [])

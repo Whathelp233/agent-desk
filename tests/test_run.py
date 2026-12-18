@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 import os
 import sqlite3
@@ -49,7 +50,7 @@ if '--wait' in args:
         return result.stdout.strip()
 
     def query(self, sql):
-        with sqlite3.connect(self.root / 'state/desk.db') as db:
+        with closing(sqlite3.connect(self.root / 'state/desk.db')) as db, db:
             return db.execute(sql).fetchall()
 
     def test_success_and_arguments(self):

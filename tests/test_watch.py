@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 import os
 import sqlite3
@@ -17,7 +18,7 @@ class WatchTest(RunTest):
     def queued_job(self, holder=True):
         self.desk('run', self.ident, '--name', 'queued', '--no-wait', '--', 'true')
         job = self.query('select max(id) from jobs')[0][0]
-        with sqlite3.connect(self.root / 'state/desk.db') as db:
+        with closing(sqlite3.connect(self.root / 'state/desk.db')) as db, db:
             db.execute("update jobs set waiting_lock='sim' where id=?", (job,))
             # 用单步事件格式验证新事件和旧的整任务事件都能读取。
             db.execute('insert into events(ts,ticket_id,kind,text) values(?,?,?,?)',
@@ -48,7 +49,7 @@ class WatchTest(RunTest):
         self.assertEqual(self.query("select count(*) from events where kind='queue-long'"),
                          [(1,)])
         # 即使测试时钟相同，新的一次 lock-wait 也有独立的通知资格。
-        with sqlite3.connect(self.root / 'state/desk.db') as db:
+        with closing(sqlite3.connect(self.root / 'state/desk.db')) as db, db:
             db.execute('insert into events(ts,ticket_id,kind,text) values(?,?,?,?)',
                        ('2026-11-25T12:31:00+00:00', self.ident, 'lock-wait',
                         f'{job} sim 单步'))
@@ -227,7 +228,7 @@ class WatchTest(RunTest):
         self.desk('watch', '--answer-min', '0', code=2)
 
     def test_old_database_migration(self):
-        with sqlite3.connect(self.root / 'state/desk.db') as db:
+        with closing(sqlite3.connect(self.root / 'state/desk.db')) as db, db:
             db.execute('alter table jobs drop column stall_min')
         self.desk('run', self.ident, '--no-wait', '--stall-min', '7', '--', 'true')
         self.assertEqual(self.query('select stall_min from jobs'), [(7,)])

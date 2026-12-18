@@ -1,4 +1,5 @@
 """Claude hook 标准输入输出。"""
+from contextlib import closing
 import json
 import os
 import re
@@ -37,7 +38,7 @@ def pre_bash(raw: str) -> None:
             deny('解除 hold 或直接修改 desk 数据库只能由用户本人在自己的终端做，'
                  'Claude 会话里不允许。')
             return
-        with connect() as db:
+        with closing(connect()) as db, db:
             match = check_command(command, db.execute('SELECT * FROM holds').fetchall(), now_time())
         if match:
             deny(
@@ -61,7 +62,7 @@ def session_start(raw: str) -> None:
         if env_file and isinstance(sid, str) and re.fullmatch(r'[a-zA-Z0-9_-]{1,128}', sid):
             with open(env_file, 'a', encoding='utf-8') as stream:
                 stream.write(f'\nexport DESK_SESSION_ID={sid}\n')
-        with connect() as db:
+        with closing(connect()) as db, db:
             now = now_time()
             sync_jobs(db, now)
             cwd = data.get('cwd', str(Path.cwd()))
@@ -120,7 +121,7 @@ def stop_hook(raw: str) -> None:
     try:
         from .autopilot import stop
         data = json.loads(raw)
-        with connect() as db:
+        with closing(connect()) as db, db:
             db.execute('BEGIN IMMEDIATE')
             result = stop(db, data, now_time())
         if result:

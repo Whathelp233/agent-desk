@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 import os
 import subprocess
@@ -29,7 +30,7 @@ class HistoryTest(unittest.TestCase):
     def ticket(self, number, ended_at, kind='done', project='项目'):
         ident = f'T-{number:04d}'
         with mock.patch.dict(os.environ, self.env):
-            with connect() as db:
+            with closing(connect()) as db, db:
                 db.execute(
                     'INSERT INTO tickets(id,title,project,dir,created_at,ended_at,end_kind) '
                     'VALUES(?,?,?,?,?,?,?)',
@@ -105,7 +106,7 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(self.run_desk('history', '--json'), '[]')
         self.assertFalse(Path(self.env['DESK_HOME']).exists())
         with mock.patch.dict(os.environ, self.env):
-            with connect():
+            with closing(connect()):
                 pass
         self.assertEqual(self.run_desk('history'), '没有已结束的工单')
         self.ticket(1, None, None)
