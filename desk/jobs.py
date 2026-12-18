@@ -79,12 +79,12 @@ def notify(db: Any, now: Any, ticket_id: str | None, message: str,
         event(db, now, ticket_id, 'notify-failed', str(exc))
 
 
-def sync_jobs(db: Any, now: Any) -> int:
+def sync_jobs(db: Any, now: Any, ticket_id: str | None = None) -> int:
     lost = 0
     cutoff = stamp(now - timedelta(hours=24))
     jobs = db.execute(
-        'SELECT * FROM jobs WHERE ended_at IS NULL OR '
-        '(exit_code IS NULL AND ended_at>=? AND ended_at<=?)', (cutoff, stamp(now)),
+        'SELECT * FROM jobs WHERE (? IS NULL OR ticket_id=?) AND (ended_at IS NULL OR '
+        '(exit_code IS NULL AND ended_at>=? AND ended_at<=?))', (ticket_id,ticket_id,cutoff, stamp(now)),
     ).fetchall()
     for job in jobs:
         state = service_state(job['unit'])
@@ -153,7 +153,10 @@ def start_job(db: Any, args: Any, ticket: Any, now: Any) -> int:
     log_dir.mkdir(parents=True, exist_ok=True)
     db.execute('UPDATE jobs SET unit=?,log_dir=? WHERE id=?', (unit, str(log_dir), job_id))
     event(db, now, ticket['id'], 'run', f'{unit} {shlex.join(args.program)}')
-    workdir = ticket['dir'] if os.path.isdir(ticket['dir']) else str(log_dir)
+    if getattr(args, 'require_directory', False):
+        workdir = ticket['dir']
+    else:
+        workdir = ticket['dir'] if os.path.isdir(ticket['dir']) else str(log_dir)
     worker = [sys.executable, str(Path(__file__).resolve().parent.parent / 'bin/desk'),
               'job-exec', str(job_id)]
     if args.gpu_free_mib is not None:

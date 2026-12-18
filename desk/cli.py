@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import gpu, lessons, workflow
+from . import gpu, lessons, remote, workflow
 from .model import duration, end_date, now_time, parse_time, resolve_project, stamp
 from .store import connect, event, get_ticket, home, session_id, ticket_info
 
@@ -85,6 +85,7 @@ def check_name(value: str) -> str:
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog='desk')
     sub = p.add_subparsers(dest='command', required=True)
+    remote.register(sub)
     a = sub.add_parser('add')
     a.add_argument('title')
     a.add_argument('--project')
@@ -800,6 +801,9 @@ def main() -> None:
         run(args.kind)
         return
     try:
+        if args.command in ('remote', 'remote-receive'):
+            remote.main(args)
+            return
         if args.command in ('route', 'govern'):
             from .routing import run
             sys.exit(run(args))

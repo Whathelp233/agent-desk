@@ -206,3 +206,5 @@ Codex 的 `PreToolUse` 可使用 `Bash` matcher 配置同一命令；Codex 是�
 用 `desk gpu` 查看显存，`desk run` 和 `desk accept` 支持可选的单卡显存门槛。用 `desk learn` 把经验关联到已通过的验收项，`desk lessons --query 关键词` 查询。用法与统计口径见 [工单验收说明](docs/ACCEPTANCE.md)。
 
 [技能治理与工作空间](docs/ROUTING.md)介绍 `desk route` 按目录选取候选入口、`desk govern` 检查本机索引，以及会话启动和定时巡查的职责。
+
+[SSH 工作空间](docs/REMOTE.md)介绍通过同一会话检索远端技能、托管后台任务及断线后按原键接续。
