@@ -1,6 +1,6 @@
 {
   "name": "desk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "在会话中处理 desk 待办。",
   "mcpServers": {
     "desk": {

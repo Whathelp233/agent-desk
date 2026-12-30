@@ -18,6 +18,9 @@ class HookTest(unittest.TestCase):
             DESK_NOW='2026-11-25T12:00:00+00:00',
         )
 
+        for key in ('DESK_STARTUP', 'DESK_WORKER'):
+            self.env.pop(key, None)
+
     def call(self, *args, raw=''):
         process = subprocess.run(
             [sys.executable, BIN, *args], input=raw, env=self.env,
@@ -72,9 +75,44 @@ class HookTest(unittest.TestCase):
         self.assertEqual(self.call('hook', 'session-start', raw=raw), '')
         ident = self.call('add', '标题', '--project', Path(self.tmp.name).name)
         self.call('report', ident, 'ready')
-        result = json.loads(self.call('hook', 'session-start', raw=raw))
-        self.assertIn('标题', result['systemMessage'])
-        self.assertEqual(result['hookSpecificOutput']['hookEventName'], 'SessionStart')
+        self.assertEqual(self.call('hook', 'session-start', raw=raw), '')
+        self.assertIn('标题', self.call('brief', '--cwd', self.tmp.name))
+
+    def test_project_notice_is_scoped_and_optional(self):
+        import sqlite3
+        from contextlib import closing
+        root = Path(self.tmp.name)
+        self.env['DESK_STARTUP'] = 'project'
+        self.call('project', 'add', 'local', str(root / 'repo'))
+        self.call('project', 'add', 'other', str(root / 'repo' / 'nested'))
+        self.call('focus', 'other')
+        for project in ('local', 'other', 'other'):
+            ident = self.call('add', 'PRIVATE TITLE', '--project', project)
+            self.call('ask', ident, 'PRIVATE TASK', '--rec', 'PRIVATE ANSWER')
+
+        def start(cwd):
+            return self.call('hook', 'session-start', raw=json.dumps({'cwd': str(cwd)}))
+
+        self.assertEqual(json.loads(start(root / 'repo')), {'systemMessage': 'Desk · 当前项目有 1 项待处理'})
+        self.assertEqual(json.loads(start(root / 'repo' / 'nested')), {'systemMessage': 'Desk · 当前项目有 2 项待处理'})
+        self.assertEqual(start(root / 'local'), '')
+        self.assertEqual(start(root / 'repo-other'), '')
+        self.env['DESK_STARTUP'] = 'invalid'
+        self.assertEqual(start(root / 'repo'), '')
+        self.env['DESK_STARTUP'] = 'project'
+        self.env['DESK_WORKER'] = '1'
+        self.assertEqual(start(root / 'repo'), '')
+        with closing(sqlite3.connect(root / 'state' / 'desk.db')) as db:
+            self.assertIsNone(db.execute("SELECT value FROM kv WHERE key='last_brief_at'").fetchone())
+
+    def test_worker_does_not_start_or_continue_but_keeps_guards(self):
+        self.env['DESK_WORKER'] = '1'
+        self.assertEqual(self.call('hook', 'session-start', raw='{}'), '')
+        self.assertEqual(self.call('hook', 'stop', raw='{}'), '')
+        self.assertFalse(Path(self.env['DESK_HOME']).exists())
+        self.call('hold', 'add', 'h', '--name', '设备', '--host', '192.0.2.10', '--reason', '测试')
+        out = self.call('hook', 'pre-bash', raw=self.data('ssh 192.0.2.10'))
+        self.assertEqual(json.loads(out)['hookSpecificOutput']['permissionDecision'], 'deny')
 
     def test_session_start_error_is_logged_without_output(self):
         self.assertEqual(self.call('hook', 'session-start', raw='{'), '')

@@ -64,9 +64,7 @@ class Routing(unittest.TestCase):
         self.assertEqual(self.ids(self.repo),['a','e','f'])
 
     def test_session(self):
-        obj=json.loads(self.cli('hook','session-start',raw=json.dumps(dict(cwd=str(self.repo)))))
-        self.assertIn('空间 one',obj['hookSpecificOutput']['additionalContext'])
-        self.assertNotIn(str(self.child),str(obj))
+        self.assertEqual(self.cli('hook','session-start',raw=json.dumps(dict(cwd=str(self.repo)))), '')
         self.assertEqual(self.cli('hook','session-start',raw=json.dumps(dict(cwd=str(self.root)))),'')
 
     def test_watch_refresh_and_missing(self):
@@ -88,7 +86,7 @@ class Routing(unittest.TestCase):
         self.cli('route','task',code=2)
         self.cli('watch')
         self.assertFalse(json.loads((self.root/'routing-audit.json').read_text())['ok'])
-        self.assertIn('desk govern',self.cli('hook','session-start',raw='{}'))
+        self.assertEqual('',self.cli('hook','session-start',raw='{}'))
 
     def test_show_uses_ticket_directory(self):
         ident = self.cli('add','task','--dir',self.child).strip()

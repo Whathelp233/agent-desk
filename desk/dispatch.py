@@ -40,6 +40,7 @@ def invoke(model, effort, prompt, timeout, *, classify=False):
     with tempfile.TemporaryDirectory() as folder:
         output = Path(folder) / 'answer'
         cmd = ['codex', 'exec', '--ephemeral', '--no-subagents', '--model', model,
+               '-c', 'plugins.desk@agent-desk.enabled=false',
                '-c', f'model_reasoning_effort="{effort}"', '--sandbox',
                'read-only' if classify else 'workspace-write', '-o', str(output), '-']
         try:

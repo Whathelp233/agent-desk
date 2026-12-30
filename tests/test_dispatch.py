@@ -10,6 +10,7 @@ BIN = Path(__file__).resolve().parents[1] / 'bin' / 'desk'
 FAKE = """
 import os,sys,json,pathlib
 args=sys.argv
+assert 'plugins.desk@agent-desk.enabled=false' in args
 assert '--no-subagents' in args and os.environ['DESK_WORKER']=='1'
 assert 'DESK_SESSION_ID' not in os.environ
 model=args[args.index('--model')+1]

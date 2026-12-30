@@ -48,7 +48,7 @@ bin/desk jobs T-0001
 
 默认等待任务结束；`--no-wait` 立即返回单元名和日志目录。日志默认保存在
 `~/.local/state/agent-desk/logs/<项目>/<工单>/`，可用 `DESK_LOG_ROOT` 更改。
-任务结束后写回退出码，失败或显式使用 --notify 时触发通知。list、show、brief 和会话启动 hook 会检查后台服务状态。可通过 DESK_LAUNCHCTL、DESK_SYSTEMD_RUN、DESK_SYSTEMCTL 和 DESK_NOTIFY_SEND 指定对应程序。
+任务结束后写回退出码，失败或显式使用 --notify 时触发通知。list、show、brief、status 和 watch 会检查后台服务状态。会话启动默认静默，详见[上下文隔离](CONTEXT.md)。可通过 DESK_LAUNCHCTL、DESK_SYSTEMD_RUN、DESK_SYSTEMCTL 和 DESK_NOTIFY_SEND 指定对应程序。
 
 ## 记忆文件维护
 

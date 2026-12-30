@@ -4,8 +4,8 @@
 
 使用 `desk govern` 手动检查。索引位于 Desk 数据目录的 routing.json，格式参考本目录的 routing.example.json。仅把可信目录和文档显式放入索引，配置文件由本机维护，仓库里的同名文件不会自动生效。skills 含 id、授权的 spaces、路径 path 和关键词 terms，可选 exclude、conflicts。全局范围只允许单独的 ["*"]。命中排除词就跳过；命中词每个 2 分，最多 6 分，专属范围加 1 分，平分按 id 排序。相同目标只返回一次，任一侧声明冲突时保留排名靠前的一项。
 
-- 新会话的 SessionStart 只追加已登记的空间名称和查询提示。已经打开的会话可直接查询，切换目录不会重新触发 SessionStart。
-- 现有定时器运行 desk watch 时检查索引和引用文件状态。发生变化才重新评测，结果写入同目录 routing-audit.json。异常写入巡查日志，不自动修改规则或安装、删除技能。现有 Stop 与 PreToolUse 的行为不变。
+- SessionStart 不注入空间名称、路由命令或索引异常。按需执行 `desk route` 和 `desk govern`。可选的[项目计数提示](CONTEXT.md)只使用工单项目登记。
+- 现有定时器运行 desk watch 时检查索引和引用文件状态。发生变化才重新评测，结果写入同目录 routing-audit.json。异常写入巡查日志，不自动修改规则或安装、删除技能。工作进程不参与 Stop 自动续接。PreToolUse 的安全检查保留。
 - cases 中 expected 为唯一首选 id 或 null（应弃选）。top1 为首选准确率。cross_entropy 使用返回项分数和弃选项零分做 softmax，计算正确标签的平均负对数，概率下限 1e-12。它只用于同一组用例的版本对照，分数未校准。缺少文件、目录或首选错误会使手动检查退出 1，索引格式错误退出 2。
 
 ## 触发示例

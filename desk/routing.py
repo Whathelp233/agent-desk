@@ -156,19 +156,6 @@ def ticket_hint(ticket):
         return '技能索引不可用，请运行 desk govern'
 
 
-def hint(cwd):
-    if not registry().is_file():
-        return ''
-    try:
-        catalog = load()
-        space = catalog.space(cwd)
-        if space:
-            return f'Desk 当前空间 {space}。按任务用 desk route 查询相关技能，切换目录后重新查询。'
-        return ''
-    except (OSError, ValueError, RuntimeError):
-        return 'Desk 技能索引不可用，运行 desk govern 查看。'
-
-
 def run(args):
     try:
         catalog = load()

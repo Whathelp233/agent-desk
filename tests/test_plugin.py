@@ -37,7 +37,9 @@ class PluginTest(unittest.TestCase):
         text = (PLUGIN / 'skills/desk-guide/SKILL.md').read_text(encoding='utf-8')
         self.assertTrue(text.startswith('---\nname: desk-guide\n'))
         self.assertFalse((PLUGIN / 'skills/desk').exists())
-        self.assertRegex(text, r'(?m)^description: .+')
+        self.assertRegex(text, r'(?m)^description: .*明确要求')
+        self.assertNotIn('开场简报', text)
+        self.assertNotIn('会话开头', text)
         self.assertIn('\n---\n', text[4:])
         # /desk 由 desk-ui 提供；插件自带的 commands/desk.md 会与它重名（/desk:desk）
         self.assertFalse((PLUGIN / 'commands/desk.md').exists())

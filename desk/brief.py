@@ -3,7 +3,7 @@ import json
 import unicodedata
 from datetime import datetime
 from typing import Any
-from .model import parse_time, resolve_project, stamp
+from .model import parse_time, registered_project, resolve_project, stamp
 from .store import setting, ticket_info
 
 ORDER = {'ask': 0, 'answered': 1, 'review': 2, 'blocked': 3}
@@ -45,6 +45,19 @@ def ticket_line(info: dict[str, Any], now: datetime,
     symbol = '✓' if status == 'review' else '!'
     note = f" · {ticket['report_note']}" if ticket['report_note'] else ''
     return f"{symbol} {ticket['id']} {ticket['title']}{note}"
+
+
+def project_notice(db: Any, cwd: str, now: datetime) -> str:
+    """按已登记的路径隔离。忽略全局 focus、同名目录和用户填写的正文。"""
+    project = registered_project(cwd, db.execute('SELECT * FROM projects'))
+    if not project:
+        return ''
+    park = db.execute('SELECT until FROM parks WHERE project=?', (project,)).fetchone()
+    if park and parse_time(park[0]) > now:
+        return ''
+    rows = db.execute('SELECT * FROM tickets WHERE ended_at IS NULL AND project=?', (project,))
+    count = sum(ticket_info(db, row, now)['stage'] in ORDER for row in rows)
+    return f'Desk · 当前项目有 {count} 项待处理' if count else ''
 
 
 def current_project(db: Any, cwd: str, now: datetime) -> str:

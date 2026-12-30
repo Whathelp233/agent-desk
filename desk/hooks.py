@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from .holds import check_command, is_ssh
 from .model import now_time
-from .store import connect, event, home
+from .store import connect, home
 
 
 def deny(reason: str) -> None:
@@ -54,33 +54,24 @@ def pre_bash(raw: str) -> None:
 
 def session_start(raw: str) -> None:
     try:
-        from .brief import brief
-        from .jobs import sync_jobs
+        if os.environ.get('DESK_WORKER'):
+            return
         data = json.loads(raw)
         env_file = os.environ.get('CLAUDE_ENV_FILE')
         sid = data.get('session_id')
         if env_file and isinstance(sid, str) and re.fullmatch(r'[a-zA-Z0-9_-]{1,128}', sid):
             with open(env_file, 'a', encoding='utf-8') as stream:
                 stream.write(f'\nexport DESK_SESSION_ID={sid}\n')
-        with closing(connect()) as db, db:
-            now = now_time()
-            sync_jobs(db, now)
-            cwd = data.get('cwd', str(Path.cwd()))
-            result = brief(db, cwd, now)
-            event(db, now, None, 'brief', cwd)
-        from .routing import hint
-        note = hint(cwd)
-        if result or note:
-            context = (
-                '以下是 agent-desk 开场简报（等用户的工单）。处理工单时用 desk 命令更新状态；'
-                '需要用户决定的问题用 desk ask 记录并用提问框问用户，一次一个。\n' + result
-            ) if result else ''
-            if note:
-                context = (context + '\n' + note).strip()
-            output = {'systemMessage': result or note,
-                      'hookSpecificOutput': {'hookEventName': 'SessionStart',
-                                             'additionalContext': context}}
-            print(json.dumps(output, ensure_ascii=False))
+        # 启动时不知道用户意图，不消费手动简报的游标。
+        if os.environ.get('DESK_STARTUP') != 'project' or not data.get('cwd'):
+            return
+        from .brief import project_notice
+        if not (home() / 'desk.db').is_file():
+            return
+        with closing(connect()) as db:
+            notice = project_notice(db, data['cwd'], now_time())
+        if notice:
+            print(json.dumps({'systemMessage': notice}, ensure_ascii=False))
     except Exception as exc:
         try:
             home().mkdir(parents=True, exist_ok=True)
@@ -118,6 +109,8 @@ def post_write(raw: str) -> None:
 
 
 def stop_hook(raw: str) -> None:
+    if os.environ.get('DESK_WORKER'):
+        return
     try:
         from .autopilot import stop
         data = json.loads(raw)

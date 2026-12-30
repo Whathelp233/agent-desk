@@ -63,7 +63,7 @@ def stage(
     return 'idle'
 
 
-def resolve_project(path: str, projects: Any) -> str:
+def registered_project(path: str, projects: Any) -> str | None:
     import json
     resolved = os.path.realpath(os.path.expanduser(path))
     matches = []
@@ -72,8 +72,14 @@ def resolve_project(path: str, projects: Any) -> str:
             prefix = os.path.realpath(os.path.expanduser(prefix))
             if os.path.commonpath([resolved, prefix]) == prefix:
                 matches.append((len(prefix), project['name']))
-    if matches:
-        return max(matches)[1]
+    return max(matches)[1] if matches else None
+
+
+def resolve_project(path: str, projects: Any) -> str:
+    resolved = os.path.realpath(os.path.expanduser(path))
+    registered = registered_project(resolved, projects)
+    if registered is not None:
+        return registered
     result = subprocess.run(
         ['git', '-C', resolved, 'rev-parse', '--show-toplevel'], capture_output=True, text=True
     )
