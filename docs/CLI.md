@@ -197,7 +197,7 @@ desk lock sim -- bash run_one.sh case_b
 
 ## Codex 自动分派
 
-主代理可以自行判级并调用 `desk dispatch 工单号 --task '独立任务' --test '验收命令'`。未分级时自动调用只读 Astra 判级，随后启动本地 Codex 工作进程。验收失败自动升档，成功后交回主代理复核。需要已登录的 Codex CLI，会使用模型额度。普通建单、查询和独立验收不启动模型。详见[分派、风险和停止条件](MODEL_GUIDANCE.md)。
+主代理可以自行判级并调用 `desk dispatch 工单号 --task '独立任务' --test '验收命令'`。默认精简工作进程的技能和工具目录。需插件或 MCP 时由主代理加 `--worker-context full`。未分级时自动调用只读 Astra 判级，随后启动本地 Codex 工作进程。验收失败自动升档，成功后交回主代理复核。需要已登录的 Codex CLI，会使用模型额度。普通建单、查询和独立验收不启动模型。详见[分派、风险和停止条件](MODEL_GUIDANCE.md)。
 
 ## 会话内子代理
 

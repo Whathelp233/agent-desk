@@ -3,9 +3,11 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
+import tomllib
 
 from . import acceptance, guidance, workflow
 from .model import now_time, parse_time
@@ -31,7 +33,26 @@ def guard(db, args, now):
         raise DeskError('工单正在验收或分派', 3)
 
 
-def invoke(model, effort, prompt, timeout, *, classify=False):
+def context_flags(mode):
+    """只为本次 exec 缩小目录。完整模式仍沿用 Desk 自身的隔离。"""
+    if mode == 'full':
+        return []
+    home = Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex')
+    try:
+        with (home / 'config.toml').open('rb') as stream:
+            config = tomllib.load(stream)
+    except FileNotFoundError:
+        config = {}
+    flags = ['--disable', 'apps', '--disable', 'plugins',
+             '--enable', 'compress_skill_paths', '--enable', 'omit_tool_namespace_descriptions']
+    for name, server in config.get('mcp_servers', {}).items():
+        if (re.fullmatch(r'[a-zA-Z0-9_-]+', name) and server.get('enabled', True)
+                and not server.get('required')):
+            flags.extend(['-c', f'mcp_servers.{name}.enabled=false'])
+    return flags
+
+
+def invoke(model, effort, prompt, timeout, *, classify=False, context='local'):
     # 提示只走 stdin，工作进程不沿用父进程的工单身份。
     env = dict(os.environ, DESK_WORKER='1')
     for key in ('DESK_SESSION_ID', 'CODEX_THREAD_ID', 'CODEX_SESSION_ID',
@@ -40,7 +61,7 @@ def invoke(model, effort, prompt, timeout, *, classify=False):
     with tempfile.TemporaryDirectory() as folder:
         output = Path(folder) / 'answer'
         cmd = ['codex', 'exec', '--ephemeral', '--no-subagents', '--model', model,
-               '-c', 'plugins.desk@agent-desk.enabled=false',
+               '-c', 'plugins.desk@agent-desk.enabled=false', *context_flags(context),
                '-c', f'model_reasoning_effort="{effort}"', '--sandbox',
                'read-only' if classify else 'workspace-write', '-o', str(output), '-']
         try:
@@ -91,12 +112,11 @@ def prepare(db, args, now):
 def work(args):
     advice = args.advice
     print(f"分派 {advice['model']} {advice['reasoning_effort']}", flush=True)
-    prompt = ('你是已由主代理认领工单的独立执行者。只完成本次授权的本地任务，'
-              '不操作 Desk，不再委派，不改验收条件，不对外发布。主代理负责独立验收。\n'
+    prompt = ('主代理已认领并负责验收。仅做授权的本地任务，禁止操作 Desk、委派、改验收或发布。简报结果。\n'
               + args.task)
     if args.previous:
         prompt += '\n前一轮验收未通过，请复现并修复，验收命令为：' + json.dumps(args.test, ensure_ascii=False)
-    print(invoke(advice['model'], advice['reasoning_effort'], prompt, args.worker_timeout))
+    print(invoke(advice['model'], advice['reasoning_effort'], prompt, args.worker_timeout, context=args.worker_context))
 
 
 def run(db, args):

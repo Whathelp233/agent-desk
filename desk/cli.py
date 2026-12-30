@@ -133,6 +133,8 @@ def parser() -> argparse.ArgumentParser:
     a.add_argument('--json', action='store_true')
     a = sub.add_parser('dispatch', help='调用 Codex 工作进程并按验收结果自动升级')
     a.add_argument('--task', required=True, help='主代理明确授权的独立任务')
+    a.add_argument('--worker-context', choices=('local', 'full'), default='local',
+                   help='本地精简模式，依赖插件、应用或 MCP 时选 full')
     a.add_argument('--worker-timeout', type=int, default=900)
     a.set_defaults(build=[], pending=[])
     acceptance_options(a)

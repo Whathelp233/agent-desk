@@ -15,6 +15,8 @@ assert '--no-subagents' in args and os.environ['DESK_WORKER']=='1'
 assert 'DESK_SESSION_ID' not in os.environ
 model=args[args.index('--model')+1]
 mode=args[args.index('--sandbox')+1]
+with open('flags','a') as f:
+    print(json.dumps(args),file=f)
 with open('calls','a') as f:
     print(model,mode,file=f)
 if os.getenv('FAIL_WORKER') and mode=='workspace-write':
@@ -32,7 +34,7 @@ class DispatchTest(unittest.TestCase):
         exe = self.root / 'codex'
         exe.write_text('#!' + sys.executable + '\n' + FAKE)
         exe.chmod(0o700)
-        self.env = dict(os.environ, DESK_HOME=str(self.root/'state'), DESK_SESSION_ID='parent',
+        self.env = dict(os.environ, CODEX_HOME=str(self.root), DESK_HOME=str(self.root/'state'), DESK_SESSION_ID='parent',
                         PATH=str(self.root)+os.pathsep+os.environ['PATH'],
                         DESK_ACCEPT_BIN=str(BIN.with_name('codex-accept')))
         for key in ('DESK_JOB_ID','DESK_WORKER'):
@@ -102,3 +104,45 @@ class DispatchTest(unittest.TestCase):
         self.dispatch('missing-test-program-000', code=2)
         self.assertEqual(self.calls(), ['gpt-6-luna workspace-write']*2)
         self.assertEqual(json.loads(self.desk('model', self.ident, '--json'))['failures'], 0)
+
+    def test_local_catalog_and_retry(self):
+        config = self.root / 'config.toml'
+        original = """
+[mcp_servers.local-demo]
+command = "private-command"
+[mcp_servers.local-demo.env]
+TOKEN = "not-a-real-token"
+[mcp_servers.policy]
+required = true
+[mcp_servers.off]
+enabled = false
+[mcp_servers."odd.name"]
+command = "ignore"
+"""
+        config.write_text(original)
+        self.desk('claim', self.ident)
+        self.dispatch("""python3 -c "assert len(open('calls').readlines())==3" """)
+        calls = (self.root / 'flags').read_text().splitlines()
+        self.assertEqual(len(calls), 3)
+        for call in calls:
+            args = json.loads(call)
+            self.assertIn('compress_skill_paths', args)
+            self.assertIn('omit_tool_namespace_descriptions', args)
+            self.assertEqual([args[i+1] for i, a in enumerate(args) if a == '--disable'],
+                             ['apps', 'plugins'])
+            self.assertEqual([a for a in args if a.startswith('mcp_servers.')],
+                             ['mcp_servers.local-demo.enabled=false'])
+            self.assertNotIn('private-command', call)
+            self.assertNotIn('not-a-real-token', call)
+            self.assertNotIn('--ignore-user-config', args)
+        self.assertEqual(config.read_text(), original)
+
+    def test_full_worker_keeps_classifier_local(self):
+        self.desk('claim', self.ident)
+        self.desk('dispatch', self.ident, '--task', 'demo', '--test', 'true',
+                  '--worker-context', 'full')
+        classifier, worker = map(json.loads, (self.root / 'flags').read_text().splitlines())
+        self.assertIn('--disable', classifier)
+        self.assertNotIn('--disable', worker)
+        self.assertNotIn('compress_skill_paths', worker)
+        self.assertIn('plugins.desk@agent-desk.enabled=false', worker)
