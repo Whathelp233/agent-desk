@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -104,7 +105,9 @@ def run(db, args):
         raise ValueError('资源锁名字不能重复')
     if args.worker_timeout <= 0 or not args.task.strip() or not args.test:
         raise ValueError('需要明确任务、验收命令和正数执行时限')
-    acceptance.runner_command(args, Path('.'))  # 启动模型前验证命令
+    program = acceptance.runner_command(args, Path('.'))
+    if not shutil.which(program[0]):
+        raise ValueError('请先安装 codex-accept 或设置 DESK_ACCEPT_BIN')
     guard(db, args, now_time())
     if not guidance.read(db, args.id):
         print('未分级，调用只读 Astra 判断难度和风险', flush=True)
