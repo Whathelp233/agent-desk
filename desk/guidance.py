@@ -1,4 +1,4 @@
-"""工单级 Codex 模型建议。仅使用显式分级和已完成的验收结果。"""
+"""工单级 Codex 模型建议。使用工单分级和已完成的验收结果。"""
 import json
 
 from .store import event
@@ -17,7 +17,7 @@ RISKS = {
 MODELS = (
     ('gpt-6-luna', 'medium', '自动验收'),
     ('gpt-6.2-sol', 'medium', '独立测试，主代理审查关键改动'),
-    ('gpt-6.3-astra', 'medium', '主代理接手，独立复核'),
+    ('gpt-6.3-astra', 'medium', '主代理独立复核'),
     ('gpt-6.3-astra', 'high', '主代理复核方案并验证实验结果'),
 )
 
@@ -52,15 +52,15 @@ def failures(db, ident):
 def recommend(level, risks, failed):
     base = int(level[1])
     difficulty = min(5, max([base + bool(risks)] + [RISKS[key][1] for key in risks]))
-    # Luna 可返工一次，Sol 首次失败即升级。Astra High 到顶后人工复核。
+    # 同名验收每失败一次提高一档。
     start = max(0, difficulty - 2)
-    step = max(0, failed - 1) if start == 0 else failed
-    index = min(3, start + step)
+    index = min(len(MODELS) - 1, start + failed)
     model, effort, review = MODELS[index]
-    if start + step > 3:
+    stop = start + failed >= len(MODELS)
+    if stop:
         review = '暂停重试，重新评估方案与验收条件'
     return dict(level=level, risks=risks, effective_level=f'D{difficulty}',
-                failures=failed, model=model, reasoning_effort=effort, review=review)
+                failures=failed, tier=index, stop=stop, model=model, reasoning_effort=effort, review=review)
 
 
 def read(db, ident):

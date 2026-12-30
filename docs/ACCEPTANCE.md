@@ -1,6 +1,6 @@
 # 在 Desk 里拆分和验收工单
 
-先确定交付条件，再拆出可以独立完成的部分。Codex 在会话里分派工作，Desk 记录依赖、资源占用和证据。下游解锁后可由主助手认领，Desk 不会自行启动模型或执行工单文本。验收优先使用 DESK_ACCEPT_BIN 或 PATH 中的 codex-accept，未安装时使用仓库内置版本。外部版本需支持 --report-dir 和 --ticket。
+先确定交付条件，再拆出可以独立完成的部分。Codex 在会话里分派工作，Desk 记录依赖、资源占用和证据。下游解锁后可由主助手认领，仅显式调用 [desk dispatch](MODEL_GUIDANCE.md) 启动 Codex 工作进程。普通工单不会自行运行。验收优先使用 DESK_ACCEPT_BIN 或 PATH 中的 codex-accept，未安装时使用仓库内置版本。外部版本需支持 --report-dir 和 --ticket。
 
 ## 从两路测试到集成验收
 
