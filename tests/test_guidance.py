@@ -38,7 +38,7 @@ class GuidanceTest(unittest.TestCase):
 
     def test_escalation(self):
         self.assertEqual([recommend('D2', [], n)['model'].split('-')[-1] for n in range(4)],
-                         ['luna', 'luna', 'sol', 'astra'])
+                         ['luna', 'sol', 'astra', 'astra'])
         self.assertTrue(recommend('D3', [], 1)['model'].endswith('astra'))
         self.assertIn('暂停', recommend('D5', [], 1)['review'])
 

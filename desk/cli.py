@@ -82,6 +82,15 @@ def check_name(value: str) -> str:
     return value
 
 
+def acceptance_options(a):
+    gpu.options(a)
+    a.add_argument('id')
+    a.add_argument('--name', type=check_name, default='default')
+    a.add_argument('--lock', type=capacity_name, action='append', default=[])
+    a.add_argument('--test', action='append', default=[])
+    a.add_argument('--timeout', type=int, default=1800, help='每条命令超时秒数')
+
+
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog='desk')
     sub = p.add_subparsers(dest='command', required=True)
@@ -120,15 +129,15 @@ def parser() -> argparse.ArgumentParser:
     a.add_argument('--json', action='store_true')
     a = sub.add_parser('gpu', help='只读查看 NVIDIA 空闲显存')
     a.add_argument('--json', action='store_true')
+    a = sub.add_parser('dispatch', help='调用 Codex 工作进程并按验收结果自动升级')
+    a.add_argument('--task', required=True, help='主代理明确授权的独立任务')
+    a.add_argument('--worker-timeout', type=int, default=900)
+    a.set_defaults(build=[], pending=[])
+    acceptance_options(a)
     a = sub.add_parser('accept', help='在当前目录运行 codex-accept，将结果写回工单')
-    gpu.options(a)
-    a.add_argument('id')
-    a.add_argument('--name', type=check_name, default='default')
-    a.add_argument('--lock', type=capacity_name, action='append', default=[])
+    acceptance_options(a)
     a.add_argument('--build', action='append', default=[])
-    a.add_argument('--test', action='append', default=[])
     a.add_argument('--pending', action='append', default=[])
-    a.add_argument('--timeout', type=int, default=1800, help='每条命令超时秒数')
     a = sub.add_parser('checks', help='查看验收历史、排队时间与首次通过率')
     a.add_argument('id', nargs='?')
     a.add_argument('--project')
@@ -818,7 +827,7 @@ def main() -> None:
         if args.command == 'gpu':
             gpu.show(args.json)
             return
-        if args.command in ('accept', 'run', 'job-exec'):
+        if args.command in ('accept', 'dispatch', 'run', 'job-exec'):
             gpu.configure(args)
         if args.command == 'capacity':
             cmd_capacity(args)
@@ -855,6 +864,9 @@ def main() -> None:
             return
         with connect() as db:
             now = now_time()
+            if args.command == 'dispatch':
+                from .dispatch import run
+                sys.exit(run(db, args))
             if args.command in ('accept', 'checks'):
                 from .acceptance import accept, checks
                 if args.command == 'accept':

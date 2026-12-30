@@ -39,6 +39,15 @@ def verify(path, args, code):
             or data.get('ticket') != args.id or data.get('status') != expected
             or not data.get('ended_at') or data.get('cwd') != str(Path.cwd())):
         raise ValueError(f'报告与本次工单、工作目录或退出码不一致（{code}）')
+    if expected == 'fail' and args.command == 'dispatch':
+        checks = data.get('checks')
+        if (not isinstance(checks, list) or len(checks) != len(args.test)
+                or any(not isinstance(item, dict) or item.get('stage') != 'test'
+                       or item.get('argv') != shlex.split(cmd)
+                       or item.get('status') not in ('pass', 'fail')
+                       for item, cmd in zip(checks, args.test))
+                or not any(item['status'] == 'fail' for item in checks)):
+            raise ValueError('验收未提供完整的测试失败证据，停止自动升级')
     if expected == 'pass':
         actual = data.get('checks')
         commands = [(kind, shlex.split(cmd)) for kind in ('build', 'test')
@@ -63,6 +72,9 @@ def reserve(db, args, path, locks):
     key = (args.id, args.name)
     db.execute("UPDATE acceptance_runs SET status='interrupted', ended_at=? "
                'WHERE ticket_id=? AND name=? AND ended_at IS NULL', (stamp(now), *key))
+    if args.command == 'dispatch':
+        from .dispatch import prepare
+        prepare(db, args, now)
     db.execute('INSERT OR IGNORE INTO required_checks(ticket_id,name) VALUES(?,?)', key)
     db.execute("UPDATE tickets SET report_state=NULL WHERE id=? AND report_state='ready'",
                (args.id,))
@@ -105,6 +117,9 @@ def accept(db, args):
                 db.execute("UPDATE acceptance_runs SET status='running',queue_seconds=? WHERE id=?",
                            (round(started - queued, 3), run_id))
                 db.commit()
+                if args.command == 'dispatch':
+                    from .dispatch import work
+                    work(args)
                 result = subprocess.run(program)
                 status = verify(path, args, result.returncode)
                 code = result.returncode

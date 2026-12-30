@@ -191,9 +191,9 @@ desk lock sim -- bash run_one.sh case_b
 {"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/path/to/agent-desk/bin/desk hook stop"}]}]}}
 ```
 
-## 工单模型建议
+## Codex 自动分派
 
-用 `desk add 任务标题 --level D2 --risk multi-host` 给任务分级。用 `desk model 工单号 --json` 查询当前建议，`show` 和 `plan` 同步展示。详见[难度、风险和返工升级规则](docs/MODEL_GUIDANCE.md)。Desk 不自动启动模型。
+主代理可以自行判级并调用 `desk dispatch 工单号 --task '独立任务' --test '验收命令'`。未分级时自动调用只读 Astra 判级，随后启动本地 Codex 工作进程。验收失败自动升档，成功后交回主代理复核。需要已登录的 Codex CLI，会使用模型额度。普通建单、查询和独立验收不启动模型。详见[分派、风险和停止条件](docs/MODEL_GUIDANCE.md)。
 
 ## 会话内子代理
 
