@@ -191,6 +191,10 @@ desk lock sim -- bash run_one.sh case_b
 {"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/path/to/agent-desk/bin/desk hook stop"}]}]}}
 ```
 
+## 工单模型建议
+
+用 `desk add 任务标题 --level D2 --risk multi-host` 给任务分级。用 `desk model 工单号 --json` 查询当前建议，`show` 和 `plan` 同步展示。详见[难度、风险和返工升级规则](docs/MODEL_GUIDANCE.md)。Desk 不自动启动模型。
+
 ## 会话内子代理
 
 `bin/desk-activity` 记录主会话和子代理的工具调用，供巡查及自动档判断活动。

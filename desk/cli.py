@@ -13,6 +13,7 @@ from typing import Any
 from . import gpu, lessons, workflow
 from .model import duration, end_date, now_time, parse_time, resolve_project, stamp
 from .store import connect, event, get_ticket, home, session_id, ticket_info
+from . import guidance
 
 
 class DeskError(Exception):
@@ -92,6 +93,12 @@ def parser() -> argparse.ArgumentParser:
     a.add_argument('--parent', help='归入父工单')
     a.add_argument('--needs', action='append', default=[], help='必须成功完成的前置工单，可重复')
     a.add_argument('--check', type=check_name, action='append', default=[], help='要求通过的验收项，可重复')
+    guidance.options(a)
+    a = sub.add_parser('model', help='查看或设置工单的 Codex 模型建议，不启动代理')
+    a.add_argument('id')
+    guidance.options(a)
+    a.add_argument('--clear', action='store_true', help='移除分级和风险项')
+    a.add_argument('--json', action='store_true')
     a = sub.add_parser('plan', help='查看子工单、未满足的依赖和验收项')
     a.add_argument('id')
     a.add_argument('--json', action='store_true')
@@ -295,6 +302,8 @@ def cmd_add(db: Any, args: Any, now: datetime) -> None:
     )
     workflow.configure(db, ident, args, now)
     event(db, now, ident, 'add', args.title)
+    if getattr(args, 'level', None) or getattr(args, 'risk', None):
+        guidance.save(db, ident, args, now)
     print(ident)
 
 
@@ -768,6 +777,7 @@ def cmd_confirm_auto(db: Any, args: Any, now: datetime) -> None:
         db.execute('UPDATE questions SET confirmed=1 WHERE id=?', (args.qid,))
 
 COMMANDS = {
+    'model': guidance.command,
     'plan': workflow.plan, 'learn': lessons.learn, 'lessons': lessons.lessons,
     'add': cmd_add, 'edit': cmd_edit, 'show': cmd_show, 'list': cmd_list, 'ask': cmd_ask,
     'asks': cmd_asks, 'history': cmd_history,

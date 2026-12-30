@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS tickets(
     end_note TEXT, report_state TEXT, report_note TEXT, report_at TEXT,
     claim_session TEXT, claim_until TEXT
 );
+CREATE TABLE IF NOT EXISTS model_guidance(
+    ticket_id TEXT PRIMARY KEY, level TEXT NOT NULL, risks TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS workflow_edges(
     owner TEXT NOT NULL, prerequisite TEXT NOT NULL, kind TEXT NOT NULL,
     PRIMARY KEY(owner, prerequisite, kind)

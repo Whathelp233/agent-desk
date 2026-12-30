@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 
+from . import guidance
 from .store import event, get_ticket, ticket_info
 
 
@@ -112,6 +113,9 @@ def configure(db, ident, args, now):
 
 
 def describe(db, ident):
+    advice = guidance.read(db, ident)
+    if advice:
+        print(guidance.describe(advice))
     parent = db.execute("SELECT owner FROM workflow_edges WHERE prerequisite=? AND kind='child'",
                         (ident,)).fetchone()
     if parent:
@@ -141,6 +145,9 @@ def plan(db, args, now):
         rows.append(dict(id=ident, depth=depth, title=ticket['title'], stage=stage,
                          needs=edges(db, ident, 'needs'), waiting_for=pending, checks=checks,
                          available=stage in ('idle', 'answered') and not pending))
+        advice = guidance.read(db, ident)
+        if advice:
+            rows[-1]['guidance'] = advice
         todo.extend((child, depth + 1) for child in reversed(children))
     if args.json:
         print(json.dumps(rows, ensure_ascii=False))
@@ -150,3 +157,5 @@ def plan(db, args, now):
         check = ' '.join(f'{n}={s}' for n, s in row['checks'].items())
         state = '可接手' if row['available'] else row['stage']
         print(f"{'  '*row['depth']}{row['id']} {state} {row['title']}{wait} {check}".rstrip())
+        if 'guidance' in row:
+            print('  ' * (row['depth'] + 1) + guidance.describe(row['guidance']))
