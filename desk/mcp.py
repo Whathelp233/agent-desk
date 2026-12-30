@@ -10,6 +10,7 @@ from collections import deque
 from contextlib import closing
 from pathlib import Path
 
+from .guidance import LEVELS, RISKS
 from .store import home, session_id
 
 BIN = Path(__file__).resolve().parents[1] / 'bin' / 'desk'
@@ -35,6 +36,7 @@ TOOLS = {
                     {'id': STRING, 'user_words': STRING}, ['id', 'user_words']),
     'desk_add': ('需要新建工单跟踪事项时使用',
                  {'title': STRING, 'project': STRING, 'dir': STRING, 'parent': STRING,
+                  'level': field(enum=list(LEVELS)), 'risk': field('array', items=field(enum=list(RISKS))),
                   'needs': field('array', items=STRING), 'check': field('array', items=STRING)}, ['title']),
     'desk_ask': ('需要用户决定工单问题时使用',
                  {'id': STRING, 'question': STRING, 'recommendation': STRING,
@@ -89,6 +91,9 @@ def arguments_valid(name, args):
         if kind == 'array' and (not isinstance(value, list)
                                 or any(not isinstance(item, str) for item in value)):
             return False
+        if kind == 'array' and 'enum' in spec['items']:
+            if any(item not in spec['items']['enum'] for item in value):
+                return False
         if 'enum' in spec and value not in spec['enum']:
             return False
     return True
@@ -104,7 +109,7 @@ def command_args(name, args):
     flags = {
         'brief': [('cwd', '--cwd')], 'list': [('project', '--project')],
         'history': [('project', '--project'), ('limit', '--limit')],
-        'add': [('project', '--project'), ('dir', '--dir'), ('parent', '--parent')],
+        'add': [('project', '--project'), ('dir', '--dir'), ('parent', '--parent'), ('level', '--level')],
         'ask': [('recommendation', '--rec')], 'report': [('note', '--note')],
         'handoff': [('note', '--note')], 'done': [('note', '--note')], 'drop': [('reason', '--reason')],
         'claim': [('session', '--session')],
@@ -118,7 +123,7 @@ def command_args(name, args):
     if action == 'list' and args.get('all'):
         values.append('--all')
     if action == 'add':
-        for key in ('needs', 'check'):
+        for key in ('needs', 'check', 'risk'):
             for value in args.get(key, []):
                 values.extend(['--' + key, value])
     if action == 'ask':
